@@ -1,0 +1,63 @@
+// ---------------------------------------------------------------------
+// Project: Real-Time ECG Peak Detection & BPM Calculation via DSP
+// Sensor: AD8232 (Single Lead ECG)
+// MCU: Arduino Uno (Standalone, No external dependencies)
+// Algorithm: Absolute Refractory Period Thresholding
+// ---------------------------------------------------------------------
+
+const int ecgPin = A0;
+const int loPlus = 10;
+const int loMinus = 11;
+const int ledPin = 13; 
+
+unsigned long lastHeartbeat = 0;
+boolean peakDetected = false;
+int thresholdValue = 400; // Calibrated for baseline wander
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(loPlus, INPUT);
+  pinMode(loMinus, INPUT);
+  pinMode(ledPin, OUTPUT);
+  
+  Serial.println("System Ready! Initializing DSP Peak Detection...");
+  Serial.println("Waiting for stable ECG signal...");
+  Serial.println("--------------------------------------------------");
+}
+
+void loop() {
+  // Check for lead-off detection
+  if ((digitalRead(loPlus) == 1) || (digitalRead(loMinus) == 1)) {
+    digitalWrite(ledPin, LOW); 
+  } 
+  else {
+    int ecgVoltage = analogRead(ecgPin);
+    unsigned long currentTime = millis();
+
+    // R-Peak Detection with 300ms Absolute Refractory Period
+    if (ecgVoltage > thresholdValue && peakDetected == false && (currentTime - lastHeartbeat > 300)) {
+      peakDetected = true;
+      digitalWrite(ledPin, HIGH); // Sync LED with heartbeat
+      
+      unsigned long rrInterval = currentTime - lastHeartbeat; 
+      
+      // Filter out physiological anomalies (Valid range: 40 - 200 BPM)
+      if (rrInterval > 300 && rrInterval < 1500) { 
+        int bpm = 60000 / rrInterval; 
+        
+        Serial.print("Heartbeat Detected! -> Current BPM: "); 
+        Serial.println(bpm); 
+      }
+      lastHeartbeat = currentTime; 
+    } 
+    
+    // Reset peak detector when signal drops below threshold margin
+    if (ecgVoltage < thresholdValue - 50) { 
+      peakDetected = false;
+      digitalWrite(ledPin, LOW); 
+    }
+  }
+  
+  // 10ms sampling delay (100 Hz sampling rate)
+  delay(10); 
+}
